@@ -6276,6 +6276,13 @@ footer{font-family:Arial,Helvetica,sans-serif;letter-spacing:0;background:var(--
         '<div class="form-group"><label for="rptDate">Date</label><input type="date" id="rptDate"></div>' +
       '</div>' +
       '<div class="rpt-options"><label><input type="checkbox" id="rptTitlePage"> Include title page</label><span>Overview map, description and report view index</span></div>' +
+      '<div class="rpt-report-fields" style="margin:7px 0 12px;padding:9px 11px;border:1px solid var(--rule);border-radius:7px;background:var(--stone-2);">' +
+        '<div style="font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--moss);margin-bottom:8px;">Include with each photo</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;">' +
+          '<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--parchment);"><input type="checkbox" id="rptIncludeRiver" checked style="accent-color:var(--moss);"> River</label>' +
+          '<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--parchment);"><input type="checkbox" id="rptIncludeWeather" style="accent-color:var(--moss);"> Weather</label>' +
+        '</div>' +
+      '</div>' +
       '<div class="form-group"><label for="rptDescription">Title page description</label><textarea id="rptDescription" class="rpt-title-desc" maxlength="1200" placeholder="Enter the site / inspection summary, scope, observations or other report introduction..."></textarea></div>' +
       '<div class="rpt-map-options" id="rptMapOptions">' +
         '<label for="rptMapExtentMode">Title-page map extent</label>' +
@@ -6901,9 +6908,11 @@ footer{font-family:Arial,Helvetica,sans-serif;letter-spacing:0;background:var(--
       if (!snap) { toast('Could not capture this view - wait for the image to finish loading.', 3400); return; }
 
       const it = {
-        id: 'rpt_' + Date.now() + '_' + (++seq),
-        title: node.title, captured: capturedLabel(node),
+        id: 'rpt_' + Date.now() + '_' + (++seq), nodeId: node.id,
+        title: node.title, captured: capturedLabel(node), captureRaw: node.date || '',
+        fileName: node.originalName || node.sourceFileName || node.title || '', device: node.device || '',
         lat: node.lat, lon: node.lon, hasGps: !!node.hasGps,
+        nearestRiver: node.mainRiverName || '', riverDistanceM: node.mainRiverDistanceM,
         is360: !!node.is360, bearing: bearing, fov: fov,
         image: snap.url, imgW: snap.w, imgH: snap.h, pins: snap.pins,
         mapZoom: Math.min(19, Math.max(16, Math.round(map.getZoom()))),
@@ -7009,8 +7018,10 @@ footer{font-family:Arial,Helvetica,sans-serif;letter-spacing:0;background:var(--
     }
     doc.setDrawColor(...PDF_RULE); doc.setLineWidth(0.25); doc.rect(mapX, imageBoxY, mapW, mapH, 'S');
 
+    const belowImageY = imageBoxY + imageBoxH + 2.5;
+
     // Smaller, lighter comment area.
-    const commentY = imageBoxY + imageBoxH + 3.5;
+    const commentY = belowImageY + 1;
     const commentW = imageBoxW;
     pdfSetArial(doc, 'bold', 7.2, PDF_HEAD);
     doc.text('COMMENT', imageBoxX, commentY);
@@ -7043,6 +7054,14 @@ footer{font-family:Arial,Helvetica,sans-serif;letter-spacing:0;background:var(--
     if (typeof it.bearing === 'number') {
       doc.text('Facing ' + Math.round(it.bearing) + '\xB0 ' + compass(it.bearing), mapX, ry);
       ry += 3.7;
+    }
+    if (it.reportIncludeRiver) {
+      const riverText = it.nearestRiver || '';
+      if (riverText) { const riverLines = wrapText(doc, pdfSafe(riverText), mapW).slice(0, 2); doc.text(riverLines, mapX, ry); ry += Math.max(3.7, riverLines.length * 3.2); }
+    }
+    if (it.reportIncludeWeather) {
+      const weatherLines = wrapText(doc, pdfSafe('Weather: ' + (it.weather || 'Not retrieved')), mapW).slice(0, 4);
+      doc.text(weatherLines, mapX, ry); ry += Math.max(3.7, weatherLines.length * 3.2);
     }
 
     const pins = (it.pins || []).filter(p => p.text && p.text.trim());
@@ -7135,6 +7154,121 @@ footer{font-family:Arial,Helvetica,sans-serif;letter-spacing:0;background:var(--
     });
   }
 
+  const weatherCache = new Map();
+
+  function weatherCodeLabel(code) {
+    const labels = {
+      0:'Clear sky',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',
+      45:'Fog',48:'Depositing rime fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',
+      56:'Freezing drizzle',57:'Heavy freezing drizzle',61:'Slight rain',63:'Rain',65:'Heavy rain',
+      66:'Freezing rain',67:'Heavy freezing rain',71:'Slight snow',73:'Snow',75:'Heavy snow',
+      77:'Snow grains',80:'Rain showers',81:'Rain showers',82:'Heavy rain showers',
+      85:'Snow showers',86:'Heavy snow showers',95:'Thunderstorm',96:'Thunderstorm with hail',99:'Thunderstorm with hail'
+    };
+    return labels[Number(code)] || 'Conditions unavailable';
+  }
+
+  function parseReportCapture(raw) {
+    const m = String(raw || '').match(/^(\d{4})[:\-](\d{2})[:\-](\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (!m) return null;
+    return { date: `${m[1]}-${m[2]}-${m[3]}`, hour: m[4] == null ? null : Number(m[4]), minute: m[5] == null ? 0 : Number(m[5]) };
+  }
+
+  async function fetchHistoricalWeather(params) {
+    const query = params.toString();
+    let lastError = null;
+    for (const base of [
+      'https://archive-api.open-meteo.com/v1/archive?',
+      'https://historical-forecast-api.open-meteo.com/v1/forecast?'
+    ]) {
+      try {
+        const response = await fetch(base + query);
+        if (!response.ok) throw new Error('Weather service returned HTTP ' + response.status);
+        const data = await response.json();
+        if (data.hourly || data.daily) return data;
+        throw new Error('No historical weather data returned');
+      } catch (err) { lastError = err; }
+    }
+    throw lastError || new Error('Historical weather unavailable');
+  }
+
+  async function fetchPhotoWeather(it) {
+    const lat = Number(it.lat), lon = Number(it.lon);
+    const capture = parseReportCapture(it.captureRaw);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || !capture || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      return 'Unavailable — photo has no usable location or capture date/time.';
+    }
+    const cacheKey = [lat.toFixed(3), lon.toFixed(3), capture.date, capture.hour == null ? 'daily' : capture.hour].join('|');
+    if (weatherCache.has(cacheKey)) return weatherCache.get(cacheKey);
+    const params = new URLSearchParams({ latitude: lat.toFixed(5), longitude: lon.toFixed(5), start_date: capture.date, end_date: capture.date, timezone: 'auto' });
+    let result = '';
+    if (capture.hour == null) {
+      params.set('daily', 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant');
+      const data = await fetchHistoricalWeather(params), d = data.daily || {};
+      if (!d.time || !d.time.length) throw new Error('No historical weather data returned');
+      const tempMin = d.temperature_2m_min && d.temperature_2m_min[0];
+      const tempMax = d.temperature_2m_max && d.temperature_2m_max[0];
+      const parts = [weatherCodeLabel(d.weather_code && d.weather_code[0])];
+      if (Number.isFinite(tempMin) && Number.isFinite(tempMax)) parts.push(`${Math.round(tempMin)}–${Math.round(tempMax)}°C`);
+      if (Number.isFinite(d.precipitation_sum && d.precipitation_sum[0])) parts.push(`${Number(d.precipitation_sum[0]).toFixed(1)} mm precipitation`);
+      if (Number.isFinite(d.wind_speed_10m_max && d.wind_speed_10m_max[0])) parts.push(`wind ${Math.round(d.wind_speed_10m_max[0])} km/h`);
+      if (Number.isFinite(d.wind_direction_10m_dominant && d.wind_direction_10m_dominant[0])) parts.push(`${compass(d.wind_direction_10m_dominant[0])} wind`);
+      result = parts.join(' · ') + ' (daily model summary; capture time unavailable)';
+    } else {
+      params.set('hourly', 'temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,cloud_cover');
+      const data = await fetchHistoricalWeather(params), h = data.hourly || {};
+      if (!h.time || !h.time.length) throw new Error('No historical weather data returned');
+      let best = 0, bestDiff = Infinity;
+      h.time.forEach((t, i) => { const hour = Number(String(t).slice(11,13)); const diff = Math.abs(hour - capture.hour); if (diff < bestDiff) { best = i; bestDiff = diff; } });
+      const val = key => h[key] && h[key][best];
+      const parts = [weatherCodeLabel(val('weather_code'))];
+      if (Number.isFinite(val('temperature_2m'))) parts.push(`${Math.round(val('temperature_2m'))}°C`);
+      if (Number.isFinite(val('precipitation'))) parts.push(`${Number(val('precipitation')).toFixed(1)} mm precipitation`);
+      if (Number.isFinite(val('wind_speed_10m'))) parts.push(`wind ${Math.round(val('wind_speed_10m'))} km/h`);
+      if (Number.isFinite(val('wind_direction_10m'))) parts.push(`${compass(val('wind_direction_10m'))} wind`);
+      if (Number.isFinite(val('relative_humidity_2m'))) parts.push(`${Math.round(val('relative_humidity_2m'))}% humidity`);
+      result = parts.join(' · ');
+    }
+    weatherCache.set(cacheKey, result);
+    return result;
+  }
+
+  async function populateReportWeather() {
+    const eligible = items.filter(it => !it.weather);
+    let completed = 0;
+    for (let i = 0; i < eligible.length; i += 3) {
+      const batch = eligible.slice(i, i + 3);
+      await Promise.all(batch.map(async it => {
+        try { it.weather = await fetchPhotoWeather(it); }
+        catch (err) { console.warn('Photo weather unavailable:', err); it.weather = 'Weather unavailable for this location/date.'; }
+        completed++;
+        const btn = $('rptGenerate');
+        if (btn) btn.textContent = `Weather ${completed}/${eligible.length}…`;
+      }));
+    }
+  }
+
+  // Re-read live image metadata immediately before report generation so later
+  // GPS/heading/date corrections are reflected in the report and overview map.
+  async function refreshReportItemMetadata() {
+    for (const it of items) {
+      const node = nodes.find(n => n.id === it.nodeId);
+      if (!node) continue;
+      it.title = node.title || it.title;
+      it.captured = capturedLabel(node) || it.captured;
+      it.captureRaw = node.date || it.captureRaw || '';
+      it.weather = ''; // Re-evaluate weather against the latest corrected location/time.
+      it.fileName = node.originalName || node.sourceFileName || it.fileName || '';
+      it.device = node.device || '';
+      it.lat = node.lat; it.lon = node.lon; it.hasGps = !!node.hasGps;
+      it.nearestRiver = node.mainRiverName || '';
+      it.riverDistanceM = node.mainRiverDistanceM;
+      it.bearing = node.hasHeading && typeof node.heading === 'number' ? node.heading : it.bearing;
+      const mapResult = await renderMap(it);
+      it.mapImage = mapResult.dataUrl; it.mapOk = mapResult.ok;
+    }
+  }
+
   async function generatePdf() {
     if (!items.length) return;
     const btn = $('rptGenerate');
@@ -7154,7 +7288,15 @@ footer{font-family:Arial,Helvetica,sans-serif;letter-spacing:0;background:var(--
       const dateKey = $('rptDate').value || todayKey();
       const dateLabel = prettyDate(dateKey);
       const includeTitlePage = !!$('rptTitlePage').checked;
+      const includeRiver = !!$('rptIncludeRiver').checked;
+      const includeWeather = !!$('rptIncludeWeather').checked;
       const description = $('rptDescription').value.trim();
+      await refreshReportItemMetadata();
+      if (includeWeather) {
+        btn.textContent = 'Retrieving weather…';
+        await populateReportWeather();
+      }
+      items.forEach(it => { it.reportIncludeRiver = includeRiver; it.reportIncludeWeather = includeWeather; });
       const totalPages = (includeTitlePage ? 1 : 0) + Math.ceil(items.length / 2);
       const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
 

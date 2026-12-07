@@ -3,93 +3,80 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Field Surveying & Analysis</title>
+  <meta name="theme-color" content="#171717" />
+  <title>Field Surveying &amp; Analysis</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { color-scheme: dark; }
+    body { background: #171717; color: #e7e5e4; }
+    .app-card {
+      display: block;
+      background: #202020;
+      border: 1px solid #44403c;
+      padding: 1rem 1.125rem;
+      transition: border-color .15s ease, background-color .15s ease;
+    }
+    .app-card:hover {
+      background: #262626;
+      border-color: #a8a29e;
+    }
+    .beta-card { background: #1c1c1c; border-color: #3f3a35; }
+    .beta-card:hover { border-color: #a8a29e; }
+  </style>
 </head>
-<body class="bg-[#f7f6f2] text-stone-800 font-sans antialiased min-h-screen flex flex-col justify-between">
-
-  <!-- Header -->
-  <header class="bg-white border-b border-stone-300">
+<body class="font-sans antialiased min-h-screen flex flex-col">
+  <header class="border-b border-stone-700 bg-[#1d1d1d]">
     <div class="max-w-5xl mx-auto px-6 py-6 flex justify-between items-baseline">
-      <h1 class="font-serif text-2xl font-bold text-stone-900 tracking-tight">
-        Field Surveying & Analysis
+      <h1 class="font-serif text-2xl font-bold tracking-tight text-stone-100">
+        Field Surveying &amp; Analysis
       </h1>
-      <span class="text-xs font-mono uppercase tracking-wider text-stone-500">
-        Tool Directory
-      </span>
+      <span class="text-xs font-mono uppercase tracking-wider text-stone-500">Tool Directory</span>
     </div>
   </header>
 
-  <!-- Main Directory -->
-  <main class="max-w-5xl mx-auto px-6 py-12 flex-grow w-full">
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+  <main class="max-w-5xl mx-auto px-6 py-10 flex-grow w-full">
+    <section aria-label="Established applications">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <a href="360-field-record.html" class="app-card">
+          <h2 class="font-serif text-lg font-bold text-stone-100">360° Field Record</h2>
+        </a>
+        <a href="survey-data-formatter.html" class="app-card">
+          <h2 class="font-serif text-lg font-bold text-stone-100">Survey Data Formatter</h2>
+        </a>
+        <a href="Survey-web-app.html" class="app-card">
+          <h2 class="font-serif text-lg font-bold text-stone-100">RTK GNSS Collector</h2>
+        </a>
+      </div>
+    </section>
 
-      <!-- 1. 360 Field Record -->
-      <a href="360-field-record.html" class="block bg-white border border-stone-300 p-6 hover:border-stone-800 hover:shadow-sm transition-all">
-        <div class="text-xs font-mono uppercase tracking-wider text-stone-500 mb-2">Spatial Viewer</div>
-        <h2 class="font-serif text-lg font-bold text-stone-900 mb-1">360° Field Record</h2>
-        <p class="text-sm text-stone-600 mb-4">360° field imagery and site inspection.</p>
-        <div class="text-xs font-mono text-stone-400">360-field-record.html &rarr;</div>
-      </a>
-
-      <!-- 2. River View & Navigation -->
-      <a href="Riverview.html" class="block bg-white border border-stone-300 p-6 hover:border-stone-800 hover:shadow-sm transition-all">
-        <div class="text-xs font-mono uppercase tracking-wider text-stone-500 mb-2">River Navigation</div>
-        <h2 class="font-serif text-lg font-bold text-stone-900 mb-1">River View & Navigation</h2>
-        <p class="text-sm text-stone-600 mb-4">Station positioning and river course tracking.</p>
-        <div class="text-xs font-mono text-stone-400">Riverview.html &rarr;</div>
-      </a>
-
-      <!-- 3. Survey Data Formatter -->
-      <a href="survey-data-formatter.html" class="block bg-white border border-stone-300 p-6 hover:border-stone-800 hover:shadow-sm transition-all">
-        <div class="text-xs font-mono uppercase tracking-wider text-stone-500 mb-2">CSV & Mapping</div>
-        <h2 class="font-serif text-lg font-bold text-stone-900 mb-1">Survey Data Formatter</h2>
-        <p class="text-sm text-stone-600 mb-4">Format raw CSV coordinates for GIS and CAD.</p>
-        <div class="text-xs font-mono text-stone-400">survey-data-formatter.html &rarr;</div>
-      </a>
-
-      <!-- 4. Cross Section Tool -->
-      <a href="cross-section-tool.html" class="block bg-white border border-stone-300 p-6 hover:border-stone-800 hover:shadow-sm transition-all">
-        <div class="text-xs font-mono uppercase tracking-wider text-stone-500 mb-2">Elevation Analysis</div>
-        <h2 class="font-serif text-lg font-bold text-stone-900 mb-1">Cross Section Tool</h2>
-        <p class="text-sm text-stone-600 mb-4">Elevation profiles and channel volume calculation.</p>
-        <div class="text-xs font-mono text-stone-400">cross-section-tool.html &rarr;</div>
-      </a>
-
-      <!-- 5. Edge & Erosion Monitor -->
-      <a href="Riverbank-edge-tool.html" class="block bg-white border border-stone-300 p-6 hover:border-stone-800 hover:shadow-sm transition-all">
-        <div class="text-xs font-mono uppercase tracking-wider text-stone-500 mb-2">Monitoring</div>
-        <h2 class="font-serif text-lg font-bold text-stone-900 mb-1">Edge & Erosion Monitor</h2>
-        <p class="text-sm text-stone-600 mb-4">Riverbank migration and shoreline erosion tracking.</p>
-        <div class="text-xs font-mono text-stone-400">Riverbank-edge-tool.html &rarr;</div>
-      </a>
-
-      <!-- 6. RTK GNSS Collector -->
-      <a href="Survey-web-app.html" class="block bg-white border border-stone-300 p-6 hover:border-stone-800 hover:shadow-sm transition-all">
-        <div class="text-xs font-mono uppercase tracking-wider text-stone-500 mb-2">GNSS & Bluetooth</div>
-        <h2 class="font-serif text-lg font-bold text-stone-900 mb-1">RTK GNSS Collector</h2>
-        <p class="text-sm text-stone-600 mb-4">Web Bluetooth collector for Emlid & NMEA receivers.</p>
-        <div class="text-xs font-mono text-stone-400">Survey-web-app.html &rarr;</div>
-      </a>
-
-      <!-- 7. Drone Flight Planner (New) -->
-      <a href="DronePlan.html" class="block bg-white border border-stone-300 p-6 hover:border-stone-800 hover:shadow-sm transition-all">
-        <div class="text-xs font-mono uppercase tracking-wider text-stone-500 mb-2">Aerial Survey</div>
-        <h2 class="font-serif text-lg font-bold text-stone-900 mb-1">Drone Flight Planner</h2>
-        <p class="text-sm text-stone-600 mb-4">Photogrammetry grid and waypoint mission planning.</p>
-        <div class="text-xs font-mono text-stone-400">DronePlan.html &rarr;</div>
-      </a>
-
+    <div class="flex items-center gap-4 my-9" role="separator" aria-label="Super beta applications">
+      <span class="h-px flex-1 bg-stone-700"></span>
+      <span class="text-xs font-mono font-semibold uppercase tracking-wider text-stone-400">SUPER BETA</span>
+      <span class="h-px flex-1 bg-stone-700"></span>
     </div>
+
+    <section aria-label="Super beta applications">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <a href="Riverview.html" class="app-card beta-card">
+          <h2 class="font-serif text-lg font-bold text-stone-200">River View &amp; Navigation</h2>
+        </a>
+        <a href="cross-section-tool.html" class="app-card beta-card">
+          <h2 class="font-serif text-lg font-bold text-stone-200">Cross Section Tool</h2>
+        </a>
+        <a href="Riverbank-edge-tool.html" class="app-card beta-card">
+          <h2 class="font-serif text-lg font-bold text-stone-200">Edge &amp; Erosion Monitor</h2>
+        </a>
+        <a href="DronePlan.html" class="app-card beta-card">
+          <h2 class="font-serif text-lg font-bold text-stone-200">Drone Flight Planner</h2>
+        </a>
+      </div>
+    </section>
   </main>
 
-  <!-- Footer -->
-  <footer class="border-t border-stone-300 bg-white py-6">
-    <div class="max-w-5xl mx-auto px-6 text-xs font-mono text-stone-500 flex justify-between">
-      <span>Geospatial & Hydrographic Surveying</span>
-      <span>7 Modules</span>
+  <footer class="border-t border-stone-700 bg-[#1d1d1d]">
+    <div class="max-w-5xl mx-auto px-6 py-5 text-xs font-mono text-stone-500">
+      Geospatial &amp; Hydrographic Surveying
     </div>
   </footer>
-
 </body>
 </html>

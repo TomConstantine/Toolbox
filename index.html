@@ -5,78 +5,195 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#171717" />
   <title>Field Surveying &amp; Analysis</title>
-  <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    :root { color-scheme: dark; }
-    body { background: #171717; color: #e7e5e4; }
+    :root {
+      color-scheme: dark;
+      --bg: #171717;
+      --bar: #1d1d1d;
+      --text: #e7e5e4;
+      --text-strong: #f5f5f4;
+      --text-mid: #a8a29e;
+      --text-dim: #78716c;
+      --line: #44403c;
+      --card: #202020;
+      --card-hover: #262626;
+      --beta-card: #1c1c1c;
+      --beta-line: #3f3a35;
+      --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    h1, h2, p { margin: 0; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .wrap {
+      max-width: 64rem;
+      margin: 0 auto;
+      padding-left: 1.5rem;
+      padding-right: 1.5rem;
+      width: 100%;
+    }
+
+    /* Header / footer */
+    header, footer { background: var(--bar); }
+    header { border-bottom: 1px solid var(--line); }
+    footer { border-top: 1px solid var(--line); }
+
+    header .wrap {
+      padding-top: 1.5rem;
+      padding-bottom: 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1rem;
+    }
+    footer .wrap {
+      padding-top: 1.25rem;
+      padding-bottom: 1.25rem;
+      font: 0.75rem/1rem var(--mono);
+      color: var(--text-dim);
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-size: 1.5rem;
+      line-height: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--text-strong);
+    }
+    .tag {
+      font: 0.75rem/1rem var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    main {
+      flex: 1 0 auto;
+      padding-top: 2.5rem;
+      padding-bottom: 2.5rem;
+    }
+
+    /* Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+    }
+    @media (min-width: 768px)  { .grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1024px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+
+    /* Cards */
     .app-card {
       display: block;
-      background: #202020;
-      border: 1px solid #44403c;
+      background: var(--card);
+      border: 1px solid var(--line);
       padding: 1rem 1.125rem;
+      color: inherit;
+      text-decoration: none;
       transition: border-color .15s ease, background-color .15s ease;
     }
-    .app-card:hover {
-      background: #262626;
-      border-color: #a8a29e;
+    .app-card:hover { background: var(--card-hover); border-color: var(--text-mid); }
+    .app-card:focus-visible { outline: 2px solid var(--text-mid); outline-offset: 2px; }
+    .app-card h2 {
+      font-family: var(--serif);
+      font-size: 1.125rem;
+      line-height: 1.75rem;
+      font-weight: 700;
+      color: var(--text-strong);
     }
-    .beta-card { background: #1c1c1c; border-color: #3f3a35; }
-    .beta-card:hover { border-color: #a8a29e; }
+
+    .beta-card { background: var(--beta-card); border-color: var(--beta-line); }
+    .beta-card:hover { border-color: var(--text-mid); }
+    .beta-card h2 { color: var(--text); }
+
+    /* Divider */
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin: 2.25rem 0;
+    }
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--line);
+    }
+    .divider span {
+      font: 600 0.75rem/1rem var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-mid);
+    }
   </style>
 </head>
-<body class="font-sans antialiased min-h-screen flex flex-col">
-  <header class="border-b border-stone-700 bg-[#1d1d1d]">
-    <div class="max-w-5xl mx-auto px-6 py-6 flex justify-between items-baseline">
-      <h1 class="font-serif text-2xl font-bold tracking-tight text-stone-100">
-        Field Surveying &amp; Analysis
-      </h1>
-      <span class="text-xs font-mono uppercase tracking-wider text-stone-500">Tool Directory</span>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Field Surveying &amp; Analysis</h1>
+      <span class="tag">Tool Directory</span>
     </div>
   </header>
 
-  <main class="max-w-5xl mx-auto px-6 py-10 flex-grow w-full">
+  <main class="wrap">
     <section aria-label="Established applications">
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div class="grid">
         <a href="360-field-record.html" class="app-card">
-          <h2 class="font-serif text-lg font-bold text-stone-100">360° Field Record</h2>
+          <h2>360° Field Record</h2>
         </a>
         <a href="survey-data-formatter.html" class="app-card">
-          <h2 class="font-serif text-lg font-bold text-stone-100">Survey Data Formatter</h2>
+          <h2>Survey Data Formatter</h2>
         </a>
         <a href="Survey-web-app.html" class="app-card">
-          <h2 class="font-serif text-lg font-bold text-stone-100">Data Viewer Webapp</h2>
+          <h2>Data Viewer Webapp</h2>
         </a>
       </div>
     </section>
 
-    <div class="flex items-center gap-4 my-9" role="separator" aria-label="Super beta applications">
-      <span class="h-px flex-1 bg-stone-700"></span>
-      <span class="text-xs font-mono font-semibold uppercase tracking-wider text-stone-400">SUPER BETA</span>
-      <span class="h-px flex-1 bg-stone-700"></span>
+    <div class="divider" role="separator" aria-label="Super beta applications">
+      <span>SUPER BETA</span>
     </div>
 
     <section aria-label="Super beta applications">
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div class="grid">
         <a href="Riverview.html" class="app-card beta-card">
-          <h2 class="font-serif text-lg font-bold text-stone-200">River View &amp; Navigation</h2>
+          <h2>River View &amp; Navigation</h2>
         </a>
         <a href="cross-section-tool.html" class="app-card beta-card">
-          <h2 class="font-serif text-lg font-bold text-stone-200">Cross Section Tool</h2>
+          <h2>Cross Section Tool</h2>
         </a>
         <a href="Riverbank-edge-tool.html" class="app-card beta-card">
-          <h2 class="font-serif text-lg font-bold text-stone-200">Edge &amp; Erosion Monitor</h2>
+          <h2>Edge &amp; Erosion Monitor</h2>
         </a>
         <a href="DronePlan.html" class="app-card beta-card">
-          <h2 class="font-serif text-lg font-bold text-stone-200">Drone Flight Planner</h2>
+          <h2>Drone Flight Planner</h2>
+        </a>
+        <a href="Point_Cloud_Fixerv2.html" class="app-card beta-card">
+          <h2>Point Cloud Fixer</h2>
         </a>
       </div>
     </section>
   </main>
 
-  <footer class="border-t border-stone-700 bg-[#1d1d1d]">
-    <div class="max-w-5xl mx-auto px-6 py-5 text-xs font-mono text-stone-500">
-      Geospatial &amp; Hydrographic Surveying
-    </div>
+  <footer>
+    <div class="wrap">Geospatial &amp; Hydrographic Surveying</div>
   </footer>
 </body>
 </html>

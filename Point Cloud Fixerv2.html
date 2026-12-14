@@ -1,0 +1,239 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Point Cloud Fixer</title>
+<meta name="claude:search" content="Browser tool for point clouds and LiDAR scans from phone apps such as Modelar. Load LAS, PLY or XYZ files, orbit the cloud, fix up-axis, tilt, heading, scale and position with a properties panel, measure and level, then georeference using GNSS RTK control points and export a corrected LAS. Dark 3D viewer with side panel.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff;--fg:#17191c;--mut:#5d6570;--bd:#d5d9df;--ac:#0b7a68;--on:#fff;--pn:#f3f5f7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#181a1d;--fg:#e6e8ea;--mut:#98a1ab;--bd:#343a41;--ac:#38c2a8;--on:#04211c;--pn:#1f2226}}
+:root[data-theme=dark]{--bg:#181a1d;--fg:#e6e8ea;--mut:#98a1ab;--bd:#343a41;--ac:#38c2a8;--on:#04211c;--pn:#1f2226}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,-apple-system,sans-serif}
+body{display:grid;grid-template-columns:1fr 350px}
+#v{position:relative;min-height:0;min-width:0;background:#0d0f12}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#hud{position:absolute;left:8px;bottom:6px;right:8px;color:#bcd;font-size:12px;pointer-events:none}
+aside{overflow:auto;background:var(--pn);border-left:1px solid var(--bd);padding:8px;min-height:0}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:46% 1fr}aside{border-left:0;border-top:1px solid var(--bd)}}
+details{border:1px solid var(--bd);border-radius:8px;margin-bottom:8px;background:var(--bg)}
+summary{padding:9px 10px;font-weight:600;cursor:pointer}
+.b{padding:0 10px 10px}
+label{display:grid;grid-template-columns:86px 1fr;gap:6px;align-items:center;margin:4px 0;color:var(--mut)}
+input,select,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;min-width:0}
+button{cursor:pointer}button.p{background:var(--ac);color:var(--on);border-color:var(--ac)}button.on{outline:2px solid var(--ac)}
+.r{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:12px}td{padding:2px}td input{width:100%;box-sizing:border-box;padding:4px}
+small,#st,p{color:var(--mut);font-size:12px;margin:4px 0}
+#stats{font-size:12px;line-height:1.6}
+#md{position:fixed;inset:0;display:grid;place-items:center;background:#0008;padding:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px));z-index:9}#md[hidden]{display:none}
+.card{background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:14px;max-width:440px;width:100%;max-height:90%;overflow:auto}
+</style></head><body>
+<div id="v"><canvas id="cv"></canvas><div id="hud"></div></div>
+<aside>
+<details open><summary>File and export</summary><div class="b">
+<input type="file" id="f" accept=".las,.laz,.ply,.xyz,.txt,.csv,.pts" style="width:100%;box-sizing:border-box">
+<p id="st">Choose or drop a LAS, PLY or XYZ/CSV file. LAZ must be converted to LAS first (browsers can’t unpack it here), or export LAS from the scanning app.</p>
+<div class="r"><button id="eL" class="p">Export LAS (.zip)</button><button id="eC">CSV</button><button id="eJ">Transform JSON</button></div>
+<p>Exports apply the current transform to every point. Unzip to get the .las.</p></div></details>
+<details open><summary>Properties</summary><div class="b">
+<div id="stats">No file loaded</div>
+<label>Source up axis<select id="up"><option value="z">Z up (standard LAS)</option><option value="y">Y up (ARKit / phone apps)</option></select></label>
+<div id="pf"></div>
+<div class="r"><button id="bO">Centre XY on 0,0</button><button id="bG">Lowest point to Z=0</button><button id="bR">Reset</button></div>
+<p>Centre X/Y/Z is where the middle of the cloud sits in your coordinate system. Tilt and heading rotate about that centre.</p></div></details>
+<details open><summary>Measure and level</summary><div class="b">
+<div class="r"><button id="bM">Measure (tap 2)</button><button id="bL">Level (tap 3 on floor)</button></div>
+<div id="mres">Pick two points to see distance.</div>
+<label>Known distance<input id="kd" type="number" step="0.001" placeholder="m, e.g. tape or RTK"></label>
+<div class="r"><button id="ss">Set scale from measurement</button></div></div></details>
+<details open><summary>Georeference with RTK points</summary><div class="b">
+<p>Tap Pick GCP, tap a recognisable point in the cloud, then enter the rover’s E, N and height for it. Set the input system below to match what the rover logged. One point only moves the cloud; two or more also set heading, and optionally scale.</p>
+<div class="r"><button id="bC">Pick GCP</button><button id="bS" class="p">Solve and apply</button></div>
+<label>Input system<select id="cs"><option value="bng">BNG E/N + ODN height</option><option value="wgs">WGS84 lat/lon + ellipsoidal height (Emlid global)</option></select></label>
+<label style="grid-template-columns:auto 1fr"><input id="fs" type="checkbox">Also solve scale</label>
+<table id="ct"></table></div></details>
+<details><summary>View</summary><div class="b">
+<label>Colour<select id="cm"><option value="h">Height</option><option value="rgb">RGB</option><option value="int">Intensity</option></select></label>
+<label>Point size<input id="ps" type="range" min="1" max="6" value="2"></label>
+<div class="r"><button data-v="t">Top</button><button data-v="f">Front</button><button data-v="s">Side</button><button data-v="x">Fit</button></div></div></details>
+</aside>
+<div id="md" hidden><div class="card"><b>Export coordinates</b>
+<label>Format<select id="xf"><option value="las">LAS (.zip)</option><option value="csv">CSV</option></select></label>
+<label>System<select id="xt"></select></label>
+<div id="xc" hidden><p>BNG/ODN and WGS84 can’t be converted exactly in a browser (that needs the OS OSTN15 and OSGM15 grids). Uncalibrated, expect a few metres of error, mostly a constant shift. Enter your first GCP in the other system, ideally from the same Emlid point, to bring it down to centimetres across a site.</p><b id="xl"></b><div class="r"><input class="cal" inputmode="decimal" placeholder="1" style="width:30%"><input class="cal" inputmode="decimal" placeholder="2" style="width:30%"><input class="cal" inputmode="decimal" placeholder="3" style="width:30%"></div></div>
+<div class="r"><button id="xg" class="p">Export</button><button id="xx">Cancel</button></div></div></div>
+<script>
+const $=s=>document.querySelector(s),D=Math.PI/180,msg=t=>$('#st').textContent=t;
+let W={crs:'local'},N=0,X,Y,Z,C,I,fname='cloud',c0=[0,0,0],P={},idx=[],dx,dy,dz,col,bb,mode='',picks=[],cps=[],ps=2,dpr=1;
+const cam={yaw:-.6,pit:.6,dist:10,tx:0,ty:0,tz:0},ptrs=new Map(),cv=$('#cv'),ctx=cv.getContext('2d');
+const mul=(a,b)=>{const r=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)r.push(a[3*i]*b[j]+a[3*i+1]*b[3+j]+a[3*i+2]*b[6+j]);return r};
+const Rx=a=>{const c=Math.cos(a),s=Math.sin(a);return[1,0,0,0,c,-s,0,s,c]},Ry=a=>{const c=Math.cos(a),s=Math.sin(a);return[c,0,s,0,1,0,-s,0,c]},Rz=a=>{const c=Math.cos(a),s=Math.sin(a);return[c,-s,0,s,c,0,0,0,1]};
+const Bm=()=>P.up=='y'?[1,0,0,0,0,-1,0,1,0]:[1,0,0,0,1,0,0,0,1];
+const tilt=()=>mul(Ry(P.ry*D),mul(Rx(P.rx*D),Bm())),full=()=>mul(Rz(P.rz*D),tilt()).map(v=>v*P.s);
+const ap=(m,x,y,z)=>[m[0]*x+m[1]*y+m[2]*z,m[3]*x+m[4]*y+m[5]*z,m[6]*x+m[7]*y+m[8]*z];
+const tp=(i,m=full())=>{const q=ap(m,X[i]-c0[0],Y[i]-c0[1],Z[i]-c0[2]);return[q[0]+P.X,q[1]+P.Y,q[2]+P.Z]};
+const av=A=>{let s=0;for(let i=0;i<A.length;i++)s+=A[i];return s/A.length};
+const hsv=t=>{const h=(1-t)*4.2,f=h%1,q=1-f;return[[1,f,0],[q,1,0],[0,1,f],[0,q,1],[f,0,1]][Math.min(4,h|0)].map(v=>v*255)};
+/* parsers */
+function las(ab){const v=new DataView(ab);if(v.getUint32(0,false)!=0x4c415346)throw'Not a LAS file';
+const o=v.getUint32(96,true),f=v.getUint8(104),l=v.getUint16(105,true);
+if(f&128)throw'This is LAZ (compressed). Convert to LAS first (CloudCompare, PDAL or LAStools laszip), or export LAS from the app.';
+let n=v.getUint32(107,true);if(v.getUint8(25)>=4){const q=Number(v.getBigUint64(247,true));if(q)n=q}
+const sc=[131,139,147].map(a=>v.getFloat64(a,true)),of=[155,163,171].map(a=>v.getFloat64(a,true)),ro={2:20,3:28,5:28,7:30,8:30,10:30}[f&63];
+const x=new Float64Array(n),y=new Float64Array(n),z=new Float64Array(n),it=new Uint16Array(n),rg=ro?new Uint16Array(3*n):null;let mi=0,mr=0;
+for(let i=0,p=o;i<n;i++,p+=l){x[i]=v.getInt32(p,true)*sc[0]+of[0];y[i]=v.getInt32(p+4,true)*sc[1]+of[1];z[i]=v.getInt32(p+8,true)*sc[2]+of[2];const a=v.getUint16(p+12,true);it[i]=a;if(a>mi)mi=a;
+if(rg)for(let k=0;k<3;k++){const c=v.getUint16(p+ro+2*k,true);rg[3*i+k]=c;if(c>mr)mr=c}}
+return{n,x,y,z,i:mi?Uint8Array.from(it,a=>a*255/mi):null,c:rg&&mr?Uint8Array.from(rg,a=>mr>255?a>>8:a):null}}
+const SZ={char:1,uchar:1,int8:1,uint8:1,short:2,ushort:2,int16:2,uint16:2,int:4,uint:4,int32:4,uint32:4,float:4,float32:4,double:8,float64:8};
+function rd(v,p,t){switch(t){case'char':case'int8':return v.getInt8(p);case'uchar':case'uint8':return v.getUint8(p);case'short':case'int16':return v.getInt16(p,true);case'ushort':case'uint16':return v.getUint16(p,true);case'int':case'int32':return v.getInt32(p,true);case'uint':case'uint32':return v.getUint32(p,true);case'float':case'float32':return v.getFloat32(p,true)}return v.getFloat64(p,true)}
+function ply(ab){const u=new Uint8Array(ab),v=new DataView(ab),hd=new TextDecoder('latin1').decode(u.subarray(0,Math.min(u.length,20000))),e=hd.indexOf('end_header');if(e<0)throw'Bad PLY header';
+let off=e+10;if(u[off]==13)off++;off++;let n=0,pr=[],inV=0,asc=0;
+for(const l of hd.slice(0,e).split(/\r?\n/)){const t=l.trim().split(/\s+/);if(t[0]=='format'){if(t[1]=='binary_big_endian')throw'Big-endian PLY not supported';asc=t[1]=='ascii'}
+if(t[0]=='element'){inV=t[1]=='vertex';if(inV)n=+t[2]}else if(t[0]=='property'&&inV)pr.push([t[t.length-1],t[1]])}
+const ix=m=>pr.findIndex(p=>p[0]==m),[a,b,c]=['x','y','z'].map(ix),ci=['red','green','blue'].map(ix),hc=ci.every(k=>k>=0);if(a<0||c<0)throw'PLY has no vertex positions';
+const offs=[];let st=0;pr.forEach(p=>{offs.push(st);st+=SZ[p[1]]||0});const T=asc?new TextDecoder().decode(u.subarray(off)).split('\n'):0;
+const x=new Float64Array(n),y=new Float64Array(n),z=new Float64Array(n),rg=hc?new Uint8Array(3*n):null;
+for(let i=0;i<n;i++){let g;if(asc){const w=T[i].trim().split(/\s+/);g=k=>+w[k]}else{const p=off+i*st;g=k=>rd(v,p+offs[k],pr[k][1])}
+x[i]=g(a);y[i]=g(b);z[i]=g(c);if(hc)ci.forEach((k,j)=>rg[3*i+j]=g(k))}
+return{n,x,y,z,c:rg}}
+function txt(ab){const L=new TextDecoder().decode(ab).split(/\r?\n/),m=L.length,x=new Float64Array(m),y=new Float64Array(m),z=new Float64Array(m),rg=new Uint8Array(3*m);let n=0,hc=0;
+for(const l of L){const w=l.trim().split(/[\s,;]+/);if(w.length<3||w[0]==='')continue;const a=+w[0],b=+w[1],d=+w[2];if(!isFinite(a)||!isFinite(b)||!isFinite(d))continue;
+x[n]=a;y[n]=b;z[n]=d;const o=w.length>=7?4:w.length>=6?3:0;if(o){hc=1;for(let k=0;k<3;k++)rg[3*n+k]=+w[o+k]||0}n++}
+if(!n)throw'No numeric XYZ rows found';return{n,x:x.slice(0,n),y:y.slice(0,n),z:z.slice(0,n),c:hc?rg.slice(0,3*n):null}}
+/* load */
+async function load(file){if(!file)return;msg('Reading '+file.name+'…');try{const ab=await file.arrayBuffer(),e=file.name.split('.').pop().toLowerCase();
+const d=e=='las'||e=='laz'?las(ab):e=='ply'?ply(ab):txt(ab);N=d.n;X=d.x;Y=d.y;Z=d.z;C=d.c||null;I=d.i||null;fname=file.name.replace(/\.[^.]+$/,'');
+c0=[av(X),av(Y),av(Z)];P={up:'z',rx:0,ry:0,rz:0,s:1,X:c0[0],Y:c0[1],Z:c0[2]};$('#up').value='z';W={crs:'local'};cps=[];picks=[];setMode('');
+const n=Math.min(N,250000);idx=new Uint32Array(n);for(let k=0;k<n;k++)idx[k]=Math.floor(k*N/n);dx=new Float32Array(n);dy=new Float32Array(n);dz=new Float32Array(n);col=new Uint32Array(n);
+rebuild();fit();sync();renderCps();msg(N.toLocaleString()+' points loaded. If the scan looks on its side, set Source up axis to Y.')}catch(e){msg('Could not load: '+(e.message||e))}}
+function rebuild(){if(!N)return;const m=full(),a=[1e99,1e99,1e99],b=[-1e99,-1e99,-1e99];
+for(let k=0;k<idx.length;k++){const i=idx[k],q=ap(m,X[i]-c0[0],Y[i]-c0[1],Z[i]-c0[2]);dx[k]=q[0];dy[k]=q[1];dz[k]=q[2];for(let j=0;j<3;j++){if(q[j]<a[j])a[j]=q[j];if(q[j]>b[j])b[j]=q[j]}}
+bb={a,b};colorize();stats();redraw()}
+function colorize(){if(!N)return;const md=$('#cm').value,z0=bb.a[2],zr=bb.b[2]-z0||1;
+for(let k=0;k<idx.length;k++){const i=idx[k];let r,g,b;if(md=='rgb'&&C){r=C[3*i];g=C[3*i+1];b=C[3*i+2]}else if(md=='int'&&I){r=g=b=I[i]}else[r,g,b]=hsv((dz[k]-z0)/zr);col[k]=0xff000000|(b<<16)|(g<<8)|r}}
+function stats(){const e=[0,1,2].map(j=>bb.b[j]-bb.a[j]),c=[P.X,P.Y,P.Z],f=A=>[0,1,2].map(j=>(c[j]+A[j]).toFixed(2)).join(', ');
+$('#stats').innerHTML=N.toLocaleString()+' points'+(N>idx.length?' (stats from '+idx.length.toLocaleString()+' sample)':'')+'<br>Size '+e.map(v=>v.toFixed(2)).join(' × ')+' m<br>Min '+f(bb.a)+'<br>Max '+f(bb.b)+'<br>Coordinates: '+({local:'local scan frame',bng:'British National Grid + ODN',utm:'WGS84 UTM zone '+W.zone}[W.crs])+'<br>Density about '+Math.round(N/(e[0]*e[1]||1))+' pts/m² in plan'}
+/* properties panel */
+const F=[['X','Centre X','0.001'],['Y','Centre Y','0.001'],['Z','Centre Z','0.001'],['rx','Tilt X °','0.1'],['ry','Tilt Y °','0.1'],['rz','Heading °','0.1'],['s','Scale','0.001']];
+$('#pf').innerHTML=F.map(([k,l,s])=>`<label>${l}<input id="p${k}" type="number" step="${s}"></label>`).join('');
+F.forEach(([k])=>$('#p'+k).oninput=e=>{const v=parseFloat(e.target.value);if(N&&isFinite(v)&&(k!='s'||v>0)){P[k]=v;rebuild()}});
+function sync(){if(N)F.forEach(([k])=>$('#p'+k).value=+P[k].toFixed(k=='s'?6:3))}
+$('#up').onchange=e=>{P.up=e.target.value;rebuild()};
+$('#bO').onclick=()=>{if(N){P.X=P.Y=0;sync();rebuild()}};
+$('#bG').onclick=()=>{if(!N)return;const m=full();let mn=1e99;for(let i=0;i<N;i++){const a=X[i]-c0[0],b=Y[i]-c0[1],c=Z[i]-c0[2],z=m[6]*a+m[7]*b+m[8]*c;if(z<mn)mn=z}P.Z=-mn;sync();rebuild()};
+$('#bR').onclick=()=>{if(N){W={crs:'local'};P={up:'z',rx:0,ry:0,rz:0,s:1,X:c0[0],Y:c0[1],Z:c0[2]};$('#up').value='z';sync();rebuild()}};
+/* camera and drawing */
+let K={},SX,SY,img,u32,zb,rq=0;
+function setcam(){const W=cv.width,H=cv.height,cp=Math.cos(cam.pit),e=[cp*Math.sin(cam.yaw),-cp*Math.cos(cam.yaw),Math.sin(cam.pit)].map(v=>v*cam.dist),f=e.map(v=>-v/cam.dist),h=Math.hypot(f[0],f[1]),r=[f[1]/h,-f[0]/h,0],u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
+K={W,H,fl:H*.9,p:[cam.tx+e[0],cam.ty+e[1],cam.tz+e[2]],f,r,u}}
+function pr(x,y,z){const p=K.p,f=K.f,vx=x-p[0],vy=y-p[1],vz=z-p[2],zc=vx*f[0]+vy*f[1]+vz*f[2];if(zc<.01)return-1;
+SX=K.W/2+(vx*K.r[0]+vy*K.r[1])*K.fl/zc;SY=K.H/2-(vx*K.u[0]+vy*K.u[1]+vz*K.u[2])*K.fl/zc;return zc}
+const redraw=()=>{if(!rq){rq=1;requestAnimationFrame(draw)}};
+function draw(){rq=0;const W=cv.width,H=cv.height;if(!W||!H)return;if(!img||img.width!=W||img.height!=H){img=ctx.createImageData(W,H);u32=new Uint32Array(img.data.buffer);zb=new Float32Array(W*H)}
+u32.fill(0xff120f0d);zb.fill(1e9);setcam();
+if(N){const n=idx.length,st=ptrs.size?Math.ceil(n/90000):1,s=Math.max(1,Math.round(ps*dpr));
+for(let k=0;k<n;k+=st){const zc=pr(dx[k],dy[k],dz[k]);if(zc<0)continue;const x0=SX|0,y0=SY|0;
+for(let a=0;a<s;a++){const xx=x0+a;if(xx<0||xx>=W)continue;for(let b=0;b<s;b++){const yy=y0+b;if(yy<0||yy>=H)continue;const j=yy*W+xx;if(zc<zb[j]){zb[j]=zc;u32[j]=col[k]}}}}}
+ctx.putImageData(img,0,0);picks.forEach((i,k)=>mk(i,(mode=='l'?'L':'M')+(k+1),'#ffd23f'));cps.forEach((c,k)=>mk(c.i,'GCP'+(k+1),'#ff5d8f'));
+$('#hud').textContent=(mode?{m:'Measure: tap 2 points. ',l:'Level: tap 3 points on a flat floor. ',c:'Pick GCP: tap a point. '}[mode]:'')+'Drag orbit · shift/right-drag or two fingers pan · wheel/pinch zoom'}
+function mk(i,t,c){const q=ap(full(),X[i]-c0[0],Y[i]-c0[1],Z[i]-c0[2]);if(pr(q[0],q[1],q[2])<0)return;ctx.strokeStyle=ctx.fillStyle=c;ctx.lineWidth=2*dpr;ctx.beginPath();ctx.arc(SX,SY,7*dpr,0,7);ctx.stroke();ctx.font=12*dpr+'px system-ui';ctx.fillText(t,SX+9*dpr,SY-6*dpr)}
+function fit(){const e=[0,1,2].map(j=>bb.b[j]-bb.a[j]);cam.tx=(bb.a[0]+bb.b[0])/2;cam.ty=(bb.a[1]+bb.b[1])/2;cam.tz=(bb.a[2]+bb.b[2])/2;cam.dist=Math.hypot(...e)*1.1||10;redraw()}
+const pan=(a,b)=>{setcam();const k=cam.dist/K.fl*dpr;for(const[t,j]of[['tx',0],['ty',1],['tz',2]])cam[t]+=-K.r[j]*a*k+K.u[j]*b*k};
+let moved=0,t0=0;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);moved=0;t0=Date.now()};
+cv.onpointermove=e=>{const o=ptrs.get(e.pointerId);if(!o)return;const n=[e.offsetX,e.offsetY],dx=n[0]-o[0],dy=n[1]-o[1];
+if(ptrs.size==1){moved+=Math.abs(dx)+Math.abs(dy);if(e.buttons&2||e.shiftKey)pan(dx,dy);else{cam.yaw-=dx*.01;cam.pit=Math.max(-1.55,Math.min(1.55,cam.pit+dy*.01))}}
+else if(ptrs.size==2){const q=[...ptrs.entries()].find(([k])=>k!=e.pointerId)[1];cam.dist*=Math.hypot(o[0]-q[0],o[1]-q[1])/(Math.hypot(n[0]-q[0],n[1]-q[1])||1);pan(dx/2,dy/2);moved=99}
+ptrs.set(e.pointerId,n);redraw()};
+cv.onpointerup=e=>{if(ptrs.size==1&&moved<6&&Date.now()-t0<400)tap(e.offsetX,e.offsetY);ptrs.delete(e.pointerId);redraw()};
+cv.onpointercancel=e=>ptrs.delete(e.pointerId);cv.oncontextmenu=e=>e.preventDefault();
+cv.onwheel=e=>{e.preventDefault();cam.dist*=Math.exp(e.deltaY*.001);redraw()};
+new ResizeObserver(()=>{dpr=Math.min(devicePixelRatio||1,2);cv.width=$('#v').clientWidth*dpr;cv.height=$('#v').clientHeight*dpr;redraw()}).observe($('#v'));
+$('#cm').onchange=()=>{colorize();redraw()};$('#ps').oninput=e=>{ps=+e.target.value;redraw()};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v=='t'){cam.pit=1.55;cam.yaw=0}if(v=='f'){cam.pit=0;cam.yaw=0}if(v=='s'){cam.pit=0;cam.yaw=Math.PI/2}if(v=='x'&&N)fit();redraw()});
+/* picking and tools */
+function pick(px,py){setcam();const m=full(),R=(12*dpr)**2;let best=-1,bz=1e99;
+for(let i=0;i<N;i++){const a=X[i]-c0[0],b=Y[i]-c0[1],c=Z[i]-c0[2],zc=pr(m[0]*a+m[1]*b+m[2]*c+P.X-P.X,m[3]*a+m[4]*b+m[5]*c,m[6]*a+m[7]*b+m[8]*c);if(zc<0||zc>=bz)continue;const u=SX-px,v=SY-py;if(u*u+v*v<R){bz=zc;best=i}}return best}
+function setMode(m){mode=mode==m?'':m;picks=[];for(const[b,k]of[['#bM','m'],['#bL','l'],['#bC','c']])$(b).classList.toggle('on',mode==k);redraw()}
+$('#bM').onclick=()=>setMode('m');$('#bL').onclick=()=>setMode('l');$('#bC').onclick=()=>setMode('c');
+function tap(x,y){if(!mode||!N)return;const i=pick(x*dpr,y*dpr);if(i<0)return msg('No point there. Tap closer to the cloud.');
+if(mode=='m'){if(picks.length>=2)picks=[];picks.push(i);measure()}
+else if(mode=='l'){if(picks.length>=3)picks=[];picks.push(i);if(picks.length==3){level();setMode('')}}
+else{cps.push({i,E:'',N:'',H:'',res:''});renderCps()}redraw()}
+function measure(){if(picks.length<2){$('#mres').textContent='Tap the second point.';return}const a=tp(picks[0]),b=tp(picks[1]),d=[0,1,2].map(j=>b[j]-a[j]),h=Math.hypot(d[0],d[1]);
+$('#mres').innerHTML='Distance <b>'+Math.hypot(...d).toFixed(3)+'</b> m<br>Horizontal '+h.toFixed(3)+' m · Vertical '+Math.abs(d[2]).toFixed(3)+' m · Slope '+(Math.atan2(Math.abs(d[2]),h)/D).toFixed(1)+'°'}
+$('#ss').onclick=()=>{const k=parseFloat($('#kd').value);if(picks.length!=2||!(k>0))return msg('Measure two points and enter the known distance first.');
+const a=tp(picks[0]),b=tp(picks[1]);P.s*=k/Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);sync();rebuild();measure()};
+function level(){const g=picks.map(i=>[X[i]-c0[0],Y[i]-c0[1],Z[i]-c0[2]]),u=[0,1,2].map(j=>g[1][j]-g[0][j]),v=[0,1,2].map(j=>g[2][j]-g[0][j]);
+let n=ap(Bm(),u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]);if(n[2]<0)n=n.map(a=>-a);const h=Math.hypot(n[1],n[2]);
+if(!h)return msg('Those points are in a line. Pick three spread out.');P.rx=Math.atan2(n[1],n[2])/D;P.ry=Math.atan2(-n[0],h)/D;sync();rebuild();msg('Levelled to the plane through your 3 points.')}
+/* georeference */
+function renderCps(){$('#ct').innerHTML=cps.length?'<tr><td></td>'+($('#cs').value=='wgs'?'<td>Lat</td><td>Lon</td><td>h (ellip.)</td>':'<td>E</td><td>N</td><td>ODN</td>')+'<td></td></tr>'+cps.map((c,k)=>`<tr><td>${k+1}</td>${['E','N','H'].map(f=>`<td><input data-k="${k}" data-f="${f}" inputmode="decimal" value="${c[f]}"></td>`).join('')}<td><button data-del="${k}">×</button></td></tr><tr><td></td><td colspan="4"><small>${c.res}</small></td></tr>`).join(''):'';redraw()}
+$('#ct').oninput=e=>{const d=e.target.dataset;if(d.f)cps[d.k][d.f]=e.target.value};
+$('#ct').onclick=e=>{const k=e.target.dataset.del;if(k!==undefined){cps.splice(+k,1);renderCps()}};
+$('#bS').onclick=()=>{const R=cps.filter(c=>isFinite(parseFloat(c.E))&&isFinite(parseFloat(c.N)));if(!N||!R.length)return msg('Pick a GCP and type its E and N first.');
+const T=tilt(),q=R.map(c=>ap(T,X[c.i]-c0[0],Y[c.i]-c0[1],Z[c.i]-c0[2])),g=(setW(R),R.map(G)),n=R.length,mn=(A,j)=>A.reduce((s,v)=>s+v[j],0)/n;
+const mq=[mn(q,0),mn(q,1)],mg=[mn(g,0),mn(g,1)];let s=P.s,th=P.rz*D;
+if(n>1){let re=0,im=0,dn=0;q.forEach((p,k)=>{const a=p[0]-mq[0],b=p[1]-mq[1],e=g[k][0]-mg[0],f=g[k][1]-mg[1];re+=a*e+b*f;im+=a*f-b*e;dn+=a*a+b*b});th=Math.atan2(im,re);if($('#fs').checked)s=Math.hypot(re,im)/dn}
+const co=Math.cos(th),si=Math.sin(th);P.X=mg[0]-s*(co*mq[0]-si*mq[1]);P.Y=mg[1]-s*(si*mq[0]+co*mq[1]);
+const hz=g.map((v,k)=>[v[2],q[k][2]]).filter(v=>isFinite(v[0]));if(hz.length)P.Z=hz.reduce((t,v)=>t+v[0]-s*v[1],0)/hz.length;P.rz=th/D;P.s=s;
+let ss=0;R.forEach((c,k)=>{const p=tp(c.i),d=[p[0]-g[k][0],p[1]-g[k][1],p[2]-g[k][2]];ss+=d[0]*d[0]+d[1]*d[1];c.res='Residual E '+d[0].toFixed(3)+' N '+d[1].toFixed(3)+(isFinite(d[2])?' H '+d[2].toFixed(3):'')});
+sync();rebuild();renderCps();msg('Solved from '+n+' GCP'+(n>1?'s':'')+'. Horizontal RMS '+Math.sqrt(ss/n).toFixed(3)+' m'+($('#fs').checked&&n>1?', scale '+s.toFixed(5):'')+'.')};
+/* export */
+async function save(name,data){try{const d=window.claude?await claude.use('downloads'):null;if(d)await d.save({filename:name,data});else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click()}}
+catch(e){if(e.code!='declined')msg('Save failed: '+(e.message||e.code))}}
+function buildLAS(tg){const m=full(),ex=mkExp(tg),rgb=!!C,len=rgb?26:20,mn=[1e99,1e99,1e99],mx=[-1e99,-1e99,-1e99];
+for(let i=0;i<N;i++){const q=ex(...tp(i,m));for(let j=0;j<3;j++){if(q[j]<mn[j])mn[j]=q[j];if(q[j]>mx[j])mx[j]=q[j]}}
+const SC=tg=='wgs'?[1e-9,1e-9,.001]:[.001,.001,.001],off=mn.map(Math.floor),b=new ArrayBuffer(227+N*len),v=new DataView(b);
+'LASF'.split('').forEach((c,k)=>v.setUint8(k,c.charCodeAt(0)));v.setUint8(24,1);v.setUint8(25,2);'PointCloudFixer'.split('').forEach((c,k)=>v.setUint8(58+k,c.charCodeAt(0)));
+v.setUint16(94,227,true);v.setUint32(96,227,true);v.setUint8(104,rgb?2:0);v.setUint16(105,len,true);v.setUint32(107,N,true);v.setUint32(111,N,true);
+[0,1,2].forEach(j=>{v.setFloat64(131+8*j,SC[j],true);v.setFloat64(155+8*j,off[j],true);v.setFloat64(179+16*j,mx[j],true);v.setFloat64(187+16*j,mn[j],true)});
+for(let i=0,p=227;i<N;i++,p+=len){const q=ex(...tp(i,m));for(let j=0;j<3;j++)v.setInt32(p+4*j,Math.round((q[j]-off[j])/SC[j]),true);
+v.setUint16(p+12,I?I[i]*257:0,true);v.setUint8(p+14,9);if(rgb)for(let k=0;k<3;k++)v.setUint16(p+20+2*k,C[3*i+k]*257,true)}return b}
+const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc=u=>{let c=-1;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(~c)>>>0};
+function zip(name,u){const nb=new TextEncoder().encode(name),n=u.length,c=crc(u),h=new DataView(new ArrayBuffer(30)),d=new DataView(new ArrayBuffer(46)),e=new DataView(new ArrayBuffer(22));
+h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint32(14,c,true);h.setUint32(18,n,true);h.setUint32(22,n,true);h.setUint16(26,nb.length,true);
+d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint32(16,c,true);d.setUint32(20,n,true);d.setUint32(24,n,true);d.setUint16(28,nb.length,true);
+e.setUint32(0,0x06054b50,true);e.setUint16(8,1,true);e.setUint16(10,1,true);e.setUint32(12,46+nb.length,true);e.setUint32(16,30+nb.length+n,true);return new Blob([h,nb,u,d,nb,e])}
+$('#eL').onclick=async()=>{if(!N)return;msg('Building LAS…');await new Promise(r=>setTimeout(r,30));await save(fname+'_corrected_las.zip',zip(fname+'_corrected.las',new Uint8Array(buildLAS())));msg('LAS built. Unzip to get '+fname+'_corrected.las')};
+$('#eC').onclick=async()=>{if(!N)return;const m=full(),parts=[];let s='x,y,z'+(C?',r,g,b':'')+'\n';
+for(let i=0;i<N;i++){const q=tp(i,m);s+=q[0].toFixed(3)+','+q[1].toFixed(3)+','+q[2].toFixed(3)+(C?','+C[3*i]+','+C[3*i+1]+','+C[3*i+2]:'')+'\n';if(i%50000==49999){parts.push(s);s=''}}parts.push(s);await save(fname+'_corrected.csv',new Blob(parts))};
+$('#eJ').onclick=async()=>{if(!N)return;const M=full(),t=ap(M,-c0[0],-c0[1],-c0[2]).map((v,j)=>v+[P.X,P.Y,P.Z][j]);
+await save(fname+'_transform.json',JSON.stringify({note:'p_out = M * p_in + t, M row-major 3x3',sourceUpAxis:P.up,tiltXDeg:P.rx,tiltYDeg:P.ry,headingDeg:P.rz,scale:P.s,M,t,matrix4x4:[M[0],M[1],M[2],t[0],M[3],M[4],M[5],t[1],M[6],M[7],M[8],t[2],0,0,0,1]},null,2))};
+/* projections: Kruger transverse Mercator, Helmert OSGB36<->WGS84 */
+const EL={w:[6378137,1/298.257223563],a:[6377563.396,1-6356256.909/6377563.396]};
+function TM(el,k,l0,m0,E0,N0){const[a,fl]=el,n=fl/(2-fl),e=Math.sqrt(fl*(2-fl)),A=a/(1+n)*(1+n*n/4+n**4/64),
+al=[n/2-2*n*n/3+5*n**3/16,13*n*n/48-3*n**3/5,61*n**3/240],be=[n/2-2*n*n/3+37*n**3/96,n*n/48+n**3/15,17*n**3/480],de=[2*n-2*n*n/3-2*n**3,7*n*n/3-8*n**3/5,56*n**3/15];
+const xi=(lat,dl)=>{const t=Math.tan(lat),s=Math.sinh(e*Math.atanh(e*t/Math.hypot(1,t))),tp=t*Math.hypot(1,s)-s*Math.hypot(1,t),x=Math.atan2(tp,Math.cos(dl)),y=Math.asinh(Math.sin(dl)/Math.hypot(tp,Math.cos(dl)));let X=x,Y=y;al.forEach((c,j)=>{X+=c*Math.sin(2*(j+1)*x)*Math.cosh(2*(j+1)*y);Y+=c*Math.cos(2*(j+1)*x)*Math.sinh(2*(j+1)*y)});return[X,Y]},x0=xi(l0,0)[0];
+return{f:(lat,lon)=>{const q=xi(lat,lon-m0);return[E0+k*A*q[1],N0+k*A*(q[0]-x0)]},
+i:(E,N)=>{const x=(N-N0)/(k*A)+x0,y=(E-E0)/(k*A);let X=x,Y=y;be.forEach((c,j)=>{X-=c*Math.sin(2*(j+1)*x)*Math.cosh(2*(j+1)*y);Y-=c*Math.cos(2*(j+1)*x)*Math.sinh(2*(j+1)*y)});const ch=Math.asin(Math.sin(X)/Math.cosh(Y));let p=ch;de.forEach((c,j)=>p+=c*Math.sin(2*(j+1)*ch));return[p,m0+Math.atan2(Math.sinh(Y),Math.cos(X))]}}}
+const BNGp=TM(EL.a,.9996012717,49*D,-2*D,4e5,-1e5),utmP=z=>TM(EL.w,.9996,0,((z-1)*6-177)*D,5e5,0),zoneOf=lon=>Math.floor((lon+180)/6)+1;
+const g2c=(el,lat,lon,h)=>{const[a,f]=el,e2=f*(2-f),v=a/Math.sqrt(1-e2*Math.sin(lat)**2);return[(v+h)*Math.cos(lat)*Math.cos(lon),(v+h)*Math.cos(lat)*Math.sin(lon),(v*(1-e2)+h)*Math.sin(lat)]};
+const c2g=(el,x,y,z)=>{const[a,f]=el,e2=f*(2-f),p=Math.hypot(x,y);let lat=Math.atan2(z,p*(1-e2)),v;for(let k=0;k<5;k++){v=a/Math.sqrt(1-e2*Math.sin(lat)**2);lat=Math.atan2(z+e2*v*Math.sin(lat),p)}return[lat,Math.atan2(y,x),p/Math.cos(lat)-v]};
+const hel=(sg,[x,y,z])=>{const[tx,ty,tz,s,a,b,c]=[446.448,-125.157,542.060,-20.4894,.1502,.2470,.8421].map(v=>v*sg),S=1+s*1e-6,rx=a/3600*D,ry=b/3600*D,rz=c/3600*D;return[tx+S*x-rz*y+ry*z,ty+rz*x+S*y-rx*z,tz-ry*x+rx*y+S*z]};
+const bng2wgs=(E,N,H)=>{const[p,l]=BNGp.i(E,N),w=c2g(EL.w,...hel(1,g2c(EL.a,p,l,H)));return[w[0]/D,w[1]/D,w[2]]};
+const wgs2bng=(la,lo,h)=>{const w=c2g(EL.a,...hel(-1,g2c(EL.w,la*D,lo*D,h))),q=BNGp.f(w[0],w[1]);return[q[0],q[1],w[2]]};
+function setW(R){W=$('#cs').value=='wgs'?{crs:'utm',zone:zoneOf(parseFloat(R[0].N))}:{crs:'bng'}}
+function G(c){const a=parseFloat(c.E),b=parseFloat(c.N),h=parseFloat(c.H);if(W.crs=='utm'){const p=utmP(W.zone).f(a*D,b*D);return[p[0],p[1],h]}return[a,b,h]}
+$('#cs').onchange=renderCps;
+/* export dialog */
+let DL=[0,0,0];
+const TG={bng:'British National Grid + ODN (EPSG:27700)',wgs:'WGS84 lat / lon / ellipsoidal height (EPSG:4979)',utm:'WGS84 UTM, auto zone (EPSG:326xx)',local:'Local scan frame (not georeferenced yet)'};
+const needCal=t=>(W.crs=='bng'&&t!='bng')||(W.crs=='utm'&&t=='bng');
+function xui(){$('#xc').hidden=!needCal($('#xt').value);$('#xl').textContent=W.crs=='bng'?'GCP 1 in WGS84: lat, lon, ellipsoidal height':'GCP 1 in BNG: E, N, ODN height'}
+function openX(f){if(!N)return;$('#xf').value=f;$('#xt').innerHTML=(W.crs=='local'?['local']:['wgs','utm','bng']).map(k=>`<option value="${k}">${TG[k]}${k==W.crs?' (as entered)':''}</option>`).join('');xui();$('#md').hidden=false}
+$('#xt').onchange=xui;$('#xx').onclick=()=>$('#md').hidden=true;$('#eL').onclick=()=>openX('las');$('#eC').onclick=()=>openX('csv');
+function calcDelta(){DL=[0,0,0];if(!needCal($('#xt').value))return;const v=[...document.querySelectorAll('.cal')].map(i=>parseFloat(i.value)),c=cps.find(c=>[c.E,c.N,c.H].every(s=>isFinite(parseFloat(s))));
+if(!v.every(isFinite)||!c){msg('No calibration entered, so the BNG/WGS84 conversion is approximate (a few metres).');return}
+if(W.crs=='bng'){const a=bng2wgs(+c.E,+c.N,+c.H);DL=[v[0]-a[0],v[1]-a[1],v[2]-a[2]]}else{const a=bng2wgs(v[0],v[1],v[2]);DL=[+c.E-a[0],+c.N-a[1],+c.H-a[2]]}}
+function mkExp(tg){const wc=W.crs;if(tg==wc||wc=='local')return(a,b,c)=>[a,b,c];
+const toW=(E,N,H)=>{if(wc=='bng'){const w=bng2wgs(E,N,H);return[w[0]+DL[0],w[1]+DL[1],w[2]+DL[2]]}const p=utmP(W.zone).i(E,N);return[p[0]/D,p[1]/D,H]};
+if(tg=='wgs')return(E,N,H)=>{const w=toW(E,N,H);return[w[1],w[0],w[2]]};
+if(tg=='bng')return(E,N,H)=>{const w=toW(E,N,H);return wgs2bng(w[0]-DL[0],w[1]-DL[1],w[2]-DL[2])};
+const U=utmP(zoneOf(toW(P.X,P.Y,P.Z)[1]));return(E,N,H)=>{const w=toW(E,N,H),p=U.f(w[0]*D,w[1]*D);return[p[0],p[1],w[2]]}}
+$('#xg').onclick=async()=>{const tg=$('#xt').value,fm=$('#xf').value;$('#md').hidden=true;calcDelta();const w0=$('#st').textContent;msg('Converting and building file… large clouds can take a while.');await new Promise(r=>setTimeout(r,30));
+if(fm=='las')await save(fname+'_'+tg+'_las.zip',zip(fname+'_'+tg+'.las',new Uint8Array(buildLAS(tg))));
+else{const m=full(),ex=mkExp(tg),geo=tg=='wgs',parts=[];let s=(geo?'lat,lon,h':'x,y,z')+(C?',r,g,b':'')+'\n';
+for(let i=0;i<N;i++){const q=ex(...tp(i,m));s+=(geo?q[1].toFixed(9)+','+q[0].toFixed(9):q[0].toFixed(3)+','+q[1].toFixed(3))+','+q[2].toFixed(3)+(C?','+C[3*i]+','+C[3*i+1]+','+C[3*i+2]:'')+'\n';if(i%50000==49999){parts.push(s);s=''}}parts.push(s);await save(fname+'_'+tg+'.csv',new Blob(parts))}
+msg('Exported as '+TG[tg]+(fm=='las'?'. Unzip to get the .las.':'.'))};
+$('#f').onchange=e=>load(e.target.files[0]);
+$('#v').ondragover=e=>e.preventDefault();$('#v').ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])};
+</script></body></html>
